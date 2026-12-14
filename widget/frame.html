@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>На скільки вистачить станції</title>
+<style>
+:root{--c:#0b6e4f;--t:#1d2a3a;--m:#5b6776;--b:#dfe5ec;--bg:#fff}
+*{box-sizing:border-box}
+html,body{margin:0;background:transparent}
+body{font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--t)}
+.w{border:1px solid var(--b);border-radius:12px;padding:14px;background:var(--bg);max-width:640px}
+h2{font-size:17px;margin:0 0 2px}
+.sub{color:var(--m);font-size:13px;margin:0 0 10px}
+.list{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
+@media (max-width:420px){.list{grid-template-columns:1fr}}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px}
+.row span{flex:1}
+.st{display:flex;align-items:center;gap:4px}
+.st button{width:32px;height:32px;border:1px solid var(--b);border-radius:8px;background:#f6f8fa;font-size:18px;line-height:1;cursor:pointer;color:var(--t)}
+.st button:focus-visible,input:focus-visible{outline:2px solid var(--c);outline-offset:1px}
+.st output{min-width:18px;text-align:center;font-weight:600}
+.cust{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+input[type=number]{width:84px;height:34px;border:1px solid var(--b);border-radius:8px;padding:0 8px;font:inherit}
+.res{margin-top:12px;padding:12px;border-radius:10px;background:#f2f7f5;border-left:4px solid var(--c)}
+.big{font-size:22px;font-weight:700;color:var(--c)}
+.warn{margin-top:8px;padding:8px 10px;border-radius:8px;background:#fff4e5;color:#7a4b00;font-size:14px}
+.bad{background:#fdecec;color:#8a1c1c}
+.note{color:var(--m);font-size:12px;margin-top:10px}
+.note a{color:var(--m)}
+</style></head>
+<body>
+<div class="w" id="app" aria-live="polite"></div>
+<script type="module">
+import { DEVICES, parseStation, estimate, fmtHours } from "./calc.js";
+
+const P = new URLSearchParams(location.search);
+const L = P.get("lang") === "en" ? "en" : "uk";
+document.documentElement.lang = L;
+const color = P.get("color");
+if (color && /^#[0-9a-fA-F]{3,6}$/.test(color)) document.documentElement.style.setProperty("--c", color);
+
+const T = {
+  uk: { title: (n) => n ? `На скільки вистачить ${n}?` : "На скільки вистачить станції?",
+    sub: (s) => `${s.wh} Вт·год, до ${s.w} Вт. Позначте, що увімкнете під час відключення.`,
+    custom: "Свій прилад, Вт:", add: "Додати", outage: "Відключення триває, год:",
+    pick: "Додайте хоча б один прилад.", load: (w) => `Навантаження в середньому ≈ ${w} Вт.`,
+    lasts: "Вистачить приблизно на", range: (a, b) => `Реально від ${a} до ${b}.`,
+    ok: (h, p) => `На відключення ${h} год вистачить, лишиться ≈ ${p}% заряду.`,
+    no: (h) => `На відключення ${h} год не вистачить: зменште навантаження або візьміть більшу станцію.`,
+    over: (r, w) => `Перевантаження: прилади разом тягнуть ≈ ${r} Вт, а станція видає до ${w} Вт. Не вмикайте їх одночасно.`,
+    surge: (s, m) => `Увага: під час запуску компресора (холодильник) пік може сягнути ≈ ${s} Вт при піку станції ${m} Вт.`,
+    note: "Це оцінка, а не гарантія: час залежить від реального навантаження, температури (на холоді менше) і віку батареї. Розрахунок: ємність × 0,85 / середня потужність.",
+    bad: "Віджет не налаштовано: потрібні ємність (wh) і потужність (w) станції.", minus: "Менше", plus: "Більше" },
+  en: { title: (n) => n ? `How long will ${n} last?` : "How long will this power station last?",
+    sub: (s) => `${s.wh} Wh, up to ${s.w} W. Tick what you will run during an outage.`,
+    custom: "Your device, W:", add: "Add", outage: "Outage length, h:",
+    pick: "Add at least one device.", load: (w) => `Average load ≈ ${w} W.`,
+    lasts: "Lasts about", range: (a, b) => `Realistically ${a} to ${b}.`,
+    ok: (h, p) => `Enough for a ${h} h outage, ≈ ${p}% charge left.`,
+    no: (h) => `Not enough for a ${h} h outage: cut the load or pick a bigger station.`,
+    over: (r, w) => `Overload: together the devices draw ≈ ${r} W, the station gives up to ${w} W. Don't run them at once.`,
+    surge: (s, m) => `Note: when a fridge compressor starts, the peak can reach ≈ ${s} W vs the station's ${m} W peak.`,
+    note: "This is an estimate, not a guarantee: runtime depends on the real load, temperature (less in the cold) and battery age. Formula: capacity × 0.85 / average load.",
+    bad: "Widget is not set up: station capacity (wh) and output (w) are required.", minus: "Less", plus: "More" },
+}[L];
+
+const app = document.getElementById("app");
+const st = parseStation(P);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function postHeight() {
+  try { parent.postMessage({ svitloWidget: "height", h: document.documentElement.scrollHeight }, "*"); } catch {}
+}
+
+if (!st) {
+  app.innerHTML = `<p>${T.bad}</p>`;
+} else {
+  const qty = Object.fromEntries(DEVICES.map((d) => [d.id, 0]));
+  ["router", "led"].forEach((k) => (qty[k] = k === "led" ? 2 : 1));
+  const custom = [];
+  let outage = 4;
+  const name = (d) => d[L];
+
+  app.innerHTML = `
+    <h2>${esc(T.title(st.name))}</h2>
+    <p class="sub">${esc(T.sub(st))}</p>
+    <div class="list">${DEVICES.map((d) => `
+      <div class="row"><span>${esc(name(d))}</span>
+        <span class="st"><button type="button" data-id="${d.id}" data-d="-1" aria-label="${T.minus}: ${esc(name(d))}">−</button>
+        <output id="q-${d.id}">0</output>
+        <button type="button" data-id="${d.id}" data-d="1" aria-label="${T.plus}: ${esc(name(d))}">+</button></span></div>`).join("")}
+    </div>
+    <div class="cust"><label for="cw">${T.custom}</label><input id="cw" type="number" min="1" max="10000" inputmode="numeric">
+      <button type="button" id="ca" class="stb" style="height:34px;border:1px solid var(--b);border-radius:8px;background:#f6f8fa;padding:0 10px;cursor:pointer">${T.add}</button>
+      <span id="cl" class="sub" style="margin:0"></span></div>
+    <div class="cust"><label for="oh">${T.outage}</label><input id="oh" type="number" min="0" max="72" step="0.5" value="4" inputmode="decimal"></div>
+    <div class="res" id="res"></div>
+    <p class="note">${T.note}</p>`;
+
+  const render = () => {
+    for (const d of DEVICES) document.getElementById("q-" + d.id).textContent = qty[d.id];
+    document.getElementById("cl").textContent = custom.length ? custom.map((w) => w + " W").join(" + ") : "";
+    const items = DEVICES.map((d) => ({ id: d.id, qty: qty[d.id] })).concat(custom.map((w) => ({ custom: true, w, qty: 1 })));
+    const r = estimate(st, items, outage);
+    let h = "";
+    if (r.hours == null) h = T.pick;
+    else {
+      h = `<div>${T.lasts}</div><div class="big">${fmtHours(r.hours, L)}</div>
+        <div>${T.range(fmtHours(r.low, L), fmtHours(r.high, L))} ${T.load(Math.round(r.avgW))}</div>`;
+      if (r.outage) h += `<div style="margin-top:6px;font-weight:600">${r.outage.enough ? T.ok(r.outage.hours, r.outage.leftPct) : T.no(r.outage.hours)}</div>`;
+      if (r.overload) h += `<div class="warn bad">${T.over(Math.round(r.runW), st.w)}</div>`;
+      else if (r.surgeRisk) h += `<div class="warn">${T.surge(Math.round(r.startW), st.surge)}</div>`;
+    }
+    document.getElementById("res").innerHTML = h;
+    postHeight();
+  };
+
+  app.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-id]");
+    if (!b) return;
+    const id = b.dataset.id;
+    qty[id] = Math.max(0, Math.min(20, qty[id] + Number(b.dataset.d)));
+    render();
+  });
+  document.getElementById("ca").addEventListener("click", () => {
+    const v = Number(document.getElementById("cw").value);
+    if (v > 0 && v <= 10000 && custom.length < 10) { custom.push(Math.round(v)); document.getElementById("cw").value = ""; render(); }
+  });
+  document.getElementById("oh").addEventListener("input", (e) => { outage = Number(e.target.value) || 0; render(); });
+  render();
+}
+addEventListener("resize", postHeight);
+postHeight();
+</script>
+</body></html>
