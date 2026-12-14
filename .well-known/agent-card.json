@@ -1,0 +1,39 @@
+{
+  "protocolVersion": "0.3.0",
+  "name": "Svitlo Planner",
+  "description": "Plans a household's day around Ukraine's scheduled power outages: how long a home battery lasts each outage, what to keep on, and when to run heavy appliances. It is an Open Agentic Web network that runs in the visitor's browser; load it from the network URL below. It has no A2A JSON-RPC server: other agentic websites call it through its action bridge.",
+  "url": "https://kolesnichenko575-boop.github.io/svitlo-planner/svitlo_planner",
+  "documentationUrl": "https://github.com/kolesnichenko575-boop/svitlo-planner",
+  "version": "1.0.0",
+  "provider": { "organization": "Svitlo Planner (Odesa)", "url": "https://kolesnichenko575-boop.github.io/svitlo-planner/" },
+  "capabilities": { "streaming": false, "pushNotifications": false },
+  "defaultInputModes": ["text/plain"],
+  "defaultOutputModes": ["text/plain"],
+  "additionalInterfaces": [
+    { "transport": "open-agentic-web-network", "url": "https://kolesnichenko575-boop.github.io/svitlo-planner/svitlo_planner.network.json" },
+    { "transport": "open-agentic-web-manifest", "url": "https://kolesnichenko575-boop.github.io/svitlo-planner/agent-manifest.json" }
+  ],
+  "skills": [
+    {
+      "id": "estimate_outage",
+      "name": "Battery runtime for an outage",
+      "description": "How long a battery of a given capacity runs a given load, and whether it lasts an outage of a given length. Shared openly through the action bridge; needs no visitor data.",
+      "tags": ["energy", "battery", "power outage", "Ukraine"],
+      "examples": ["How long does 1024 Wh run 180 W? Outage 4 h."]
+    },
+    {
+      "id": "read_schedule_post",
+      "name": "Read a power company's outage post",
+      "description": "Finds the outage times for one group (such as DTEK Odesa 3.2) in the text of a schedule post. Shared openly through the action bridge.",
+      "tags": ["schedule", "DTEK", "power outage"],
+      "examples": ["Group 3.2 in: Черга 3.1: 06:00–10:00. Черга 3.2: 08:00–12:00, 18:00–22:00"]
+    },
+    {
+      "id": "plan_day",
+      "name": "Plan the day around outages",
+      "description": "For a visitor on the site: battery, devices and outage times become an hour-by-hour plan with what to switch off and when to run the kettle or washing machine.",
+      "tags": ["planning", "household"],
+      "examples": ["I have a 5 kWh battery at 60 %. Power is off 14:00-18:00 and 22:00-02:00. Plan my day."]
+    }
+  ]
+}
